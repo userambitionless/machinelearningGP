@@ -790,6 +790,144 @@ def run_loop(cfg, reader, args):
         print("RINGKASAN:", tally)
 
 
+def run_test_3_photos(cfg, reader):
+    """Ambil dan analisis tiga foto secara independen tanpa menyentuh data produksi."""
+    import cv2
+
+    photo_count = 3
+    interval_seconds = 5.0
+    output_root = ROOT / "test_images" / "pengujian_3_foto_CD_v2"
+    run_id = datetime.now().strftime("run_%Y%m%d_%H%M%S")
+    run_dir = output_root / run_id
+    original_dir = run_dir / "foto_asli"
+    annotated_dir = run_dir / "hasil_anotasi"
+    original_dir.mkdir(parents=True, exist_ok=False)
+    annotated_dir.mkdir(parents=True, exist_ok=False)
+
+    print("=" * 68)
+    print("OMONS - PENGUJIAN 3 FOTO")
+    print(f"Jumlah foto       : {photo_count}")
+    print(f"Interval target   : {interval_seconds:.1f} detik antarawal foto")
+    print(f"Folder hasil      : {run_dir}")
+    print("Baseline/max_delta: TIDAK DITERAPKAN")
+    print("State/CSV/outbox  : TIDAK DIUBAH")
+    print("HTTP website      : TIDAK ADA")
+    print("=" * 68)
+
+    camera = PiCamera(cfg["camera"])
+    records = []
+    next_capture_deadline = None
+    try:
+        for index in range(1, photo_count + 1):
+            if next_capture_deadline is not None:
+                remaining = next_capture_deadline - time.monotonic()
+                if remaining > 0:
+                    print(f"\nMenunggu {remaining:.2f} detik menuju foto {index}...")
+                    time.sleep(remaining)
+
+            capture_started = time.monotonic()
+            captured_at = now_iso()
+            filename = f"foto_{index:02d}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.jpg"
+            original_path = original_dir / filename
+            annotated_path = annotated_dir / f"anotasi_{filename}"
+
+            print(f"\n[{index}/{photo_count}] Mengambil foto...")
+            frame = camera.capture()
+            if not cv2.imwrite(str(original_path), frame, [cv2.IMWRITE_JPEG_QUALITY, 94]):
+                raise RuntimeError(f"Gagal menyimpan foto asli: {original_path}")
+            print("Foto asli tersimpan:", original_path)
+
+            print(f"[{index}/{photo_count}] Menganalisis dengan YOLO + CNN...")
+            result = reader.read(frame)
+
+            saved_annotation = None
+            if result.annotated is not None:
+                if not cv2.imwrite(
+                    str(annotated_path), result.annotated,
+                    [cv2.IMWRITE_JPEG_QUALITY, 94]
+                ):
+                    raise RuntimeError(f"Gagal menyimpan anotasi: {annotated_path}")
+                saved_annotation = annotated_path
+                print("Anotasi tersimpan:", annotated_path)
+
+            record = {
+                "photo_number": index,
+                "captured_at": captured_at,
+                "original_image": str(original_path.relative_to(ROOT)),
+                "annotated_image": (
+                    str(saved_annotation.relative_to(ROOT))
+                    if saved_annotation else None
+                ),
+                "yolo": result.yolo,
+                "cnn": result.cnn,
+                "models_agree": result.models_agree,
+                "valid_slots": result.count,
+                "expected_slots": result.expected,
+                "slot_status": result.slot_status,
+                "raw_candidates": result.raw_count,
+                "rejected_candidates": result.rejected_count,
+                "quality_ok": result.quality_ok,
+                "sharpness": round(result.sharpness, 2),
+                "contrast": round(result.contrast, 2),
+                "minimum_confidence": round(result.confidence, 4),
+                "clahe_fallback_used": result.fallback,
+                "inference_seconds": round(result.elapsed, 3),
+                "error": result.error or None,
+            }
+            records.append(record)
+
+            print("Hasil YOLO        :", result.yolo)
+            print("Hasil CNN         :", result.cnn)
+            print("Model sepakat     :", "YA" if result.models_agree else "TIDAK")
+            print(f"Slot valid        : {result.count}/{result.expected}")
+            print("Kualitas gambar   :", "LAYAK" if result.quality_ok else "TIDAK LAYAK")
+            print(f"Confidence minimum: {result.confidence:.3f}")
+            print(f"Waktu inferensi   : {result.elapsed:.2f} detik")
+            if result.error:
+                print("ERROR             :", result.error)
+
+            # Target interval dihitung antarawal pengambilan foto.
+            # Bila inferensi melebihi 5 detik, foto berikutnya diambil
+            # segera setelah inferensi selesai; proses tetap serial.
+            next_capture_deadline = capture_started + interval_seconds
+
+        report = {
+            "test_name": "pengujian_3_foto_CD_v2",
+            "run_id": run_id,
+            "photo_count": photo_count,
+            "target_capture_interval_seconds": interval_seconds,
+            "interval_definition": "antarawal pengambilan foto",
+            "processing_mode": "setiap foto dianalisis secara independen",
+            "baseline_comparison": False,
+            "max_delta_validation": False,
+            "state_csv_outbox_modified": False,
+            "http_upload": False,
+            "completed_at": now_iso(),
+            "results": records,
+        }
+        report_path = run_dir / "hasil_analisis.json"
+        report_path.write_text(
+            json.dumps(report, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+        print("\n" + "=" * 68)
+        print("RINGKASAN PENGUJIAN")
+        for item in records:
+            print(
+                f"Foto {item['photo_number']}: YOLO={item['yolo']} | "
+                f"CNN={item['cnn']} | "
+                f"sepakat={'YA' if item['models_agree'] else 'TIDAK'} | "
+                f"slot={item['valid_slots']}/{item['expected_slots']}"
+            )
+        print("Laporan JSON:", report_path)
+        print("Seluruh hasil:", run_dir)
+        print("State, CSV produksi, dan outbox tidak disentuh.")
+        print("=" * 68)
+    finally:
+        camera.close()
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="OMONS Reader Pi CD V2: deteksi enam posisi digit dengan anotasi"
@@ -822,7 +960,7 @@ def main():
     if args.image:
         run_images(cfg, reader, args)
     else:
-        run_loop(cfg, reader, args)
+        run_test_3_photos(cfg, reader)
 
 
 if __name__ == "__main__":
