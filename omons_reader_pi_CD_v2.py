@@ -92,7 +92,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "device_code": "OMONS-01",
         "interval_seconds": 10.0,
         "invalid_alert_seconds": 60.0,
-        "max_delta": 2,
+        "max_delta": 1,
         "allow_decrease": False,
         # Belum dinaikkan sembarangan; confidence per digit ditampilkan
         # dahulu dan ambang ditentukan dari hasil uji nyata.
