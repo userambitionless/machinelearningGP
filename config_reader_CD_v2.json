@@ -1,0 +1,51 @@
+{
+  "yolo_model": "models/best_finetune.pt",
+  "cnn_model": "models/cpd_cnn_robust_best.pt",
+  "roi_normalized": [0.24, 0.35, 0.64, 0.37],
+  "camera": {
+    "width": 1280,
+    "height": 720,
+    "warmup_seconds": 2.0,
+    "warmup_frames": 5,
+    "rgb_swap": false,
+    "lock_focus": true,
+    "lens_position": 3.0
+  },
+  "detection": {
+    "confidence": 0.10,
+    "iou": 0.50,
+    "imgsz": 640,
+    "max_det": 40,
+    "agnostic_nms": false,
+    "clahe_fallback": true,
+    "expected_digits": 6
+  },
+  "slots": {
+    "centers": [0.110, 0.255, 0.425, 0.590, 0.745, 0.905],
+    "half_width": 0.065,
+    "min_y_center": 0.08,
+    "max_y_center": 0.92,
+    "min_box_width_ratio": 0.015,
+    "max_box_width_ratio": 0.22,
+    "min_box_height_ratio": 0.15,
+    "max_box_height_ratio": 0.95,
+    "min_aspect_ratio": 0.08,
+    "max_aspect_ratio": 1.10,
+    "ambiguous_confidence_ratio": 0.75,
+    "ambiguous_score_margin": 0.12
+  },
+  "quality": {
+    "min_sharpness": 35.0,
+    "min_contrast_std": 25.0
+  },
+  "reader": {
+    "device_code": "OMONS-01",
+    "interval_seconds": 10.0,
+    "invalid_alert_seconds": 60.0,
+    "max_delta": 2,
+    "allow_decrease": false,
+    "min_confidence": 0.0,
+    "max_outbox_files": 1000,
+    "keep_rejected": 0
+  }
+}
